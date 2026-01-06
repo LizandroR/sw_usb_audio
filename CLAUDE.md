@@ -94,33 +94,6 @@ Tests require pre-built application binaries in `app_*/bin/` directories.
 
 Source files use `.xc` extension (XC language - C-based with concurrency extensions for xCORE). Standard C headers (`.h`) define configuration and interfaces.
 
-## Comandos de Flasheo y Diagnóstico (XK-AUDIO-316-MC-AB)
-
-### Verificar dispositivos conectados
-```bash
-sudo xflash --list-devices
-```
-
-### Flashear firmware a la placa
-```bash
-sudo -E xflash --factory <ruta_al_archivo.xe>
-```
-
-**Notas importantes:**
-- `sudo` es necesario en macOS por permisos USB
-- `-E` preserva las variables de entorno (necesario para que xflash encuentre los archivos XN del toolchain)
-- `--factory` escribe el firmware en la flash de fábrica
-
-### Último firmware flasheado (Hidrophone Differential)
-```
-app_usb_aud_xk_316_mc/bin/2AMi4o8xxxxxx_hydro/app_usb_aud_xk_316_mc_2AMi4o8xxxxxx_hydro.xe
-```
-
-Comando exacto utilizado:
-```bash
-sudo -E xflash --factory app_usb_aud_xk_316_mc/bin/2AMi4o8xxxxxx_hydro/app_usb_aud_xk_316_mc_2AMi4o8xxxxxx_hydro.xe
-```
-
 ## Raspberry Pi de Pruebas (URNControl)
 
 **Hostname:** URNControl
@@ -208,26 +181,6 @@ app_usb_aud_xk_316_mc/
 ├── CMakeLists.txt                 # Config 2AMi4o8xxxxxx_hydro_wm
 decoder_watermark.py               # Decoder Python (bandpass + Hilbert + correlación)
 ROADMAP_ULTRASONIC_WATERMARK.md    # Documentación completa
-```
-
-### Compilar y Flashear
-
-```bash
-# Compilar versión con watermark
-cmake --build build --target app_usb_aud_xk_316_mc_2AMi4o8xxxxxx_hydro_wm
-
-# Flashear
-sudo -E xflash --factory app_usb_aud_xk_316_mc/bin/2AMi4o8xxxxxx_hydro_wm/app_usb_aud_xk_316_mc_2AMi4o8xxxxxx_hydro_wm.xe
-```
-
-### Probar Decoder
-
-```bash
-# En la RPi (URNControl)
-python3 /home/pi/decoder_watermark.py /home/pi/test_watermark.wav --verbose
-
-# Copiar decoder a RPi
-scp decoder_watermark.py pi@192.168.4.94:/home/pi/
 ```
 
 ### Mejoras del Decoder (v0.2 - 2025-01-05)
