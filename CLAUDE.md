@@ -120,3 +120,153 @@ Comando exacto utilizado:
 ```bash
 sudo -E xflash --factory app_usb_aud_xk_316_mc/bin/2AMi4o8xxxxxx_hydro/app_usb_aud_xk_316_mc_2AMi4o8xxxxxx_hydro.xe
 ```
+
+## Raspberry Pi de Pruebas (URNControl)
+
+**Hostname:** URNControl
+**Usuario:** pi
+**Contraseña:** capta004
+**IP Local:** 192.168.4.94
+**IPv6:** fdb7:3813:37ed:1:a38f:56a8:829c:dbe6
+
+### Conexión SSH desde Mac:
+```bash
+ssh pi@192.168.4.94
+```
+
+### Copiar archivos a la RPi:
+```bash
+scp archivo.py pi@192.168.4.94:/home/pi/
+```
+
+---
+
+## Proyecto: Ultrasonic Watermark para Hidrófonos
+
+### Estado Actual del Proyecto
+
+| Componente | Estado | Notas |
+|------------|--------|-------|
+| Tabla de seno | ✅ Corregida | Valores verificados en puntos críticos |
+| DDS 21kHz | ✅ Funciona | Verificado en espectrograma (21,070 Hz @ -16.5dB) |
+| OOK modulación | ✅ Restaurado | bit=1 → tono, bit=0 → silencio |
+| Nivel -50dB | ✅ Configurado | Divisor 316 |
+| Firmware | ✅ Flasheado | Versión `_hydro_wm` |
+| Decoder Python | ✅ Funcionando | 98.5% confianza, 64/65 mensajes válidos |
+
+### Especificaciones Técnicas del Watermark
+
+```
+Portadora:     21,000 Hz (ultrasónico)
+Modulación:    OOK (On-Off Keying)
+Bit rate:      1,000 bps (1 bit/ms)
+Nivel:         -50 dB (divisor 316)
+Mensaje:       [SYNC 32b][CLIENT_ID 32b][PAYLOAD 48b][CRC-16] = 128 bits
+SYNC pattern:  0xAC0571CA ("ACUSTICA")
+Payload:       "MARINA" (default)
+```
+
+### DDS - Síntesis Digital Directa
+
+**Fórmula fundamental:**
+```
+f_out = (M × f_clk) / 2^n
+
+Donde:
+- f_out = frecuencia de salida (21,000 Hz)
+- M = tuning word / phase increment
+- f_clk = sample rate (192,000 Hz)
+- n = bits del phase accumulator (8 para tabla de 256)
+```
+
+**Cálculo para 21kHz @ 192kHz:**
+```
+phase_increment = (21000 × 256) / 192000 = 28
+```
+
+### Tabla de Seno (24-bit MSB-aligned)
+
+**Fórmula:** `sin(2π × i/256) × 0x7FFFFF00`
+
+| Index | Ángulo | Valor Correcto |
+|-------|--------|----------------|
+| 0 | 0° | 0x00000000 |
+| 64 | 90° | 0x7FFFFF00 (máximo) |
+| 128 | 180° | 0x00000000 (cero) |
+| 192 | 270° | 0x80000100 (mínimo) |
+
+**Bug corregido:** La tabla original tenía valores incorrectos (ej: índice 64 era 0x14C8760C en vez de 0x7FFFFF00 = solo 16% del valor correcto).
+
+### Archivos del Proyecto
+
+```
+app_usb_aud_xk_316_mc/
+├── src/extensions/
+│   ├── user_buffer_management.xc  # Procesamiento diferencial + watermark
+│   ├── watermark_ultrasonic.h     # Header del módulo
+│   └── watermark_ultrasonic.xc    # Implementación DDS + OOK
+├── CMakeLists.txt                 # Config 2AMi4o8xxxxxx_hydro_wm
+decoder_watermark.py               # Decoder Python (bandpass + Hilbert + correlación)
+ROADMAP_ULTRASONIC_WATERMARK.md    # Documentación completa
+```
+
+### Compilar y Flashear
+
+```bash
+# Compilar versión con watermark
+cmake --build build --target app_usb_aud_xk_316_mc_2AMi4o8xxxxxx_hydro_wm
+
+# Flashear
+sudo -E xflash --factory app_usb_aud_xk_316_mc/bin/2AMi4o8xxxxxx_hydro_wm/app_usb_aud_xk_316_mc_2AMi4o8xxxxxx_hydro_wm.xe
+```
+
+### Probar Decoder
+
+```bash
+# En la RPi (URNControl)
+python3 /home/pi/decoder_watermark.py /home/pi/test_watermark.wav --verbose
+
+# Copiar decoder a RPi
+scp decoder_watermark.py pi@192.168.4.94:/home/pi/
+```
+
+### Mejoras del Decoder (v0.2 - 2025-01-05)
+
+**Problema original:** Tasa de error 1.56% (2 bits erróneos de 128)
+- Payload decodificaba como "MaZINA" en vez de "MARINA"
+- Causa: threshold basado en media era sensible al ratio de 1s/0s
+
+**Solución implementada:**
+
+1. **Muestreo del centro del bit (50%)**
+   ```python
+   # Antes: promediaba todo el período del bit (incluye transiciones OOK)
+   # Ahora: muestrea solo el centro 50%, evitando transiciones
+   center_window = samples_per_bit // 2
+   offset = samples_per_bit // 4
+   ```
+
+2. **Threshold híbrido (Otsu + Mean) / 2**
+   ```python
+   # Combina el óptimo estadístico (Otsu) con la estimación basada en señal (Mean)
+   threshold = (threshold_otsu + threshold_mean) / 2
+   # Resultado: 0.004067 (entre Otsu=0.003741 y Mean=0.004394)
+   ```
+
+**Resultado:** 98.5% de confianza, 64/65 mensajes válidos con CRC correcto
+
+### Referencias Técnicas Consultadas
+
+| Fuente | Técnica | Relevancia |
+|--------|---------|------------|
+| [ggwave](https://github.com/ggerganov/ggwave) | FSK multi-frecuencia, Reed-Solomon, SYNC markers | Patrón SYNC similar a 0xAC0571CA |
+| [ultrasonic-communication](https://github.com/araobp/ultrasonic-communication) | Chirp modulation, STM32+FFT 2048 | Chirp mejor que FSK en ruido (alternativa si OOK falla) |
+| [DeepBlueEmbedded](https://deepbluembedded.com/sine-lookup-table-generator-calculator/) | Generador de tablas de seno | Fórmula: `(sin(i/N×2π)+1)/2 × range` |
+| [DDS GitHub](https://github.com/samiyaalizaidi/Direct-Digital-Synthesizer) | Phase accumulator, Verilog | FCW = (2^N × f_out) / f_clk |
+| [Analog Devices](https://www.analog.com/en/resources/analog-dialogue/articles/all-about-direct-digital-synthesis.html) | Teoría DDS completa | Referencia canónica |
+
+### Alternativas de Modulación (si OOK no funciona)
+
+1. **Chirp:** Mejor SNR en ambientes ruidosos (proyecto ultrasonic-communication)
+2. **FSK multi-tono:** Más robusto pero requiere FFT en decoder (ggwave)
+3. **DSSS:** Spread spectrum para máxima robustez (más complejo)

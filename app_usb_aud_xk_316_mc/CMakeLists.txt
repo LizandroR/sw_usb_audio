@@ -56,6 +56,13 @@ set(APP_COMPILER_FLAGS_2AMi8o8xxxxxx ${SW_USB_AUDIO_FLAGS})
 set(APP_COMPILER_FLAGS_2AMi4o8xxxxxx_hydro ${SW_USB_AUDIO_FLAGS} -DDIFFERENTIAL_INPUT=1
                                                                  -DNUM_USB_CHAN_IN=4)
 
+# Audio Class 2, Async, I2S Master, 4xInput (differential), 8xOutput, for Hydrophones WITH WATERMARK
+# Same as _hydro but with ultrasonic watermarking enabled (21kHz carrier, OOK modulation)
+# Embeds invisible signature "ACUSTICA MARINA" + client ID in ultrasonic frequency band
+set(APP_COMPILER_FLAGS_2AMi4o8xxxxxx_hydro_wm ${SW_USB_AUDIO_FLAGS} -DDIFFERENTIAL_INPUT=1
+                                                                     -DNUM_USB_CHAN_IN=4
+                                                                     -DWATERMARK_ENABLED=1)
+
 # Audio Class 2, Async, I2S Master, 10xInput, 10xOutput, S/PDIF Tx, S/PDIF Rx
 set(APP_COMPILER_FLAGS_2AMi10o10xssxxx ${SW_USB_AUDIO_FLAGS}   -DXUA_SPDIF_TX_EN=1
                                                                -DXUA_SPDIF_RX_EN=1)

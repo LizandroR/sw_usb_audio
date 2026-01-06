@@ -16,6 +16,14 @@
 #define DIFFERENTIAL_INPUT (0)
 #endif
 
+#ifndef WATERMARK_ENABLED
+#define WATERMARK_ENABLED (0)
+#endif
+
+#if WATERMARK_ENABLED
+#include "watermark_ultrasonic.h"
+#endif
+
 #if USB_LOOPBACK
 #define _MIN_USB_CHANS XUA_MIN(NUM_USB_CHAN_OUT, NUM_USB_CHAN_IN)
 #pragma unsafe arrays
@@ -81,6 +89,10 @@ static inline int saturate_24bit_msb(long long val)
 
 void UserBufferManagementInit(unsigned sampFreq)
 {
+#if WATERMARK_ENABLED
+    // Initialize ultrasonic watermark generator with current sample frequency
+    watermark_init(sampFreq);
+#endif
 }
 
 #pragma unsafe arrays
@@ -101,6 +113,18 @@ void UserBufferManagement(unsigned sampsFromUsbToAudio[], unsigned sampsFromAudi
     unsigned diff1 = (unsigned)saturate_24bit_msb((long long)hot1 - (long long)cold1);
     unsigned diff2 = (unsigned)saturate_24bit_msb((long long)hot2 - (long long)cold2);
     unsigned diff3 = (unsigned)saturate_24bit_msb((long long)hot3 - (long long)cold3);
+
+#if WATERMARK_ENABLED
+    /* Generate ultrasonic watermark sample (21kHz carrier, OOK modulated) */
+    int watermark = watermark_get_sample();
+
+    /* Add watermark to all differential channels */
+    /* Watermark is already scaled to -50dB in watermark_get_sample() */
+    diff0 = (unsigned)saturate_24bit_msb((long long)(int)diff0 + (long long)watermark);
+    diff1 = (unsigned)saturate_24bit_msb((long long)(int)diff1 + (long long)watermark);
+    diff2 = (unsigned)saturate_24bit_msb((long long)(int)diff2 + (long long)watermark);
+    diff3 = (unsigned)saturate_24bit_msb((long long)(int)diff3 + (long long)watermark);
+#endif
 
     /* Send to USB host (4 channels) */
     sampsFromAudioToUsb[0] = diff0;
